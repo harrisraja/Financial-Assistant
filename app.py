@@ -9,7 +9,6 @@ from dotenv import load_dotenv
 from flask import(Flask, Response, flash, jsonify, redirect, render_template, request, url_for)
 
 from sqlalchemy import func
-from flask import Flask
 
 from ai_service import AIServiceError, chatbot_response, generate_insights
 
@@ -32,11 +31,11 @@ with app.app_context():
 
 INCOME_CATEGORIES = ["Salary", "Allowance", "Freelancing", "Other Income"]
 EXPENSE_CATEGORIES = [
-    "Food", "Shpping","Travel","Education",
+    "Food", "Shopping","Travel","Education",
     "Entertainment","Healthcare", "Bills","Other",]
 
 ALL_CATEGORIES = INCOME_CATEGORIES + EXPENSE_CATEGORIES
-MONTH_PATTERN = re.compile(r"^\d{4} - (0[1-9]1[0-2])$")
+MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 MAX_AMOUNT = 1_000_000_000
 
 @app.template_filter("inr")
@@ -97,7 +96,7 @@ def expense_by_category(start, end):
         .filter(
             Transaction.transaction_type == "expense",
             Transaction.transaction_date >= start,
-            Transaction.transaction_date <= end
+            Transaction.transaction_date < end
         )
         .group_by(Transaction.category)
         .all()
@@ -125,10 +124,12 @@ def budget_status(month):
         limit = budget.monthly_limit
 
         results.append({
+            "id": budget.id,
             "category": budget.category,
             "limit": float(limit),
             "spent": float(spent),
             "remaining": float(limit - spent),
+            "percent": round(spent / limit * 100, 1) if limit else 0,
             "status": (
                 "exceeded" if spent > limit
                 else "warning" if spent >= limit * 0.8
@@ -227,39 +228,39 @@ def parse_amount(text):
     return amount   
 
 def validate_transaction_form(form):
-    """ (cleaned_data, list_of_error_message)."""
+    """Return (cleaned_data, list_of_error_messages)."""
     errors = []
     tx_type = form.get("transaction_type", "").strip().lower()
-    category = form.get("category","").strip()
+    category = form.get("category", "").strip()
     description = form.get("description", "").strip()
 
     if tx_type not in ("income", "expense"):
         errors.append("Please choose Income or Expense.")
     else:
-        valid = INCOME_CATEGORIES if tx_type == "income" else  EXPENSE_CATEGORIES
+        valid = INCOME_CATEGORIES if tx_type == "income" else EXPENSE_CATEGORIES
         if category not in valid:
             errors.append("Please choose a valid category for this transaction type.")
 
-            amount = parse_amount(form.get("amount", "").strip())
-        if amount is None:
-            errors.append("Amount must ba a greater than 0.")
+    amount = parse_amount(form.get("amount", "").strip())
+    if amount is None:
+        errors.append("Amount must be greater than 0.")
 
-            tx_date = parse_date(form.get("transaction_date", "").strip())
-        if tx_date is None:
-          errors.append("Please enter a valid date.")
+    tx_date = parse_date(form.get("transaction_date", "").strip())
+    if tx_date is None:
+        errors.append("Please enter a valid date.")
 
-        if len(description)>200:
-           errors.append("Description must be 200 characters or fewer")
+    if len(description) > 200:
+        errors.append("Description must be 200 characters or fewer.")
 
-        cleaned = {
-            "amount":amount,
-            "tranaction_type":tx_type,
-            "category": category,
-            "description": description,
-            "transaction_date": tx_date,
-        }
-    
-        return cleaned, errors
+    cleaned = {
+        "amount": amount,
+        "transaction_type": tx_type,
+        "category": category,
+        "description": description,
+        "transaction_date": tx_date,
+    }
+    return cleaned, errors
+
 
 def apply_filters(query, args):
     """ Apply the transaction filters (used by the list page and CSV export)."""
@@ -452,16 +453,19 @@ def save_budget():
     limit = parse_amount(request.form.get("monthly_limit", "").strip())
      
     if category not in EXPENSE_CATEGORIES:
-        flash("please choose a valid expense category.","danger")
+        flash("Please choose a valid expense category.", "danger")
     elif limit is None:
-        flash("Budget limit must ba a number greater than 0.","danger")
+        flash("Budget limit must be a number greater than 0.", "danger")
     else:
         budget = Budget.query.filter_by(category=category, month=month).first()
         if budget:
             budget.monthly_limit = limit
-            flash("Budget for {} updated." .format(category),"success")
+            flash("Budget for {} updated.".format(category), "success")
+        else:
+            db.session.add(Budget(category=category, monthly_limit=limit, month=month))
+            flash("Budget for {} saved.".format(category), "success")
         db.session.commit()
-        return redirect(url_for("budgets", month=month))
+    return redirect(url_for("budgets", month=month))
 
 
 @app.route("/budgets/delete/<int:budget_id>", methods=["POST"])
@@ -478,18 +482,18 @@ def copy_budgets():
     """ copy last month's budgets into the selected month(skips existing ones )"""
     month = get_month_arg()
     copied = 0
-    for old in Budget.query.filter_by(month = shift_month(month, -1)).all():
-      exists = Budget.query.filter_by(category = old.category, month=month).first()
-      if not exists:
-        db.session.add(Budget(category = old.category, monthly_limit=old.monthly_limit, month=month))
+    for old in Budget.query.filter_by(month=shift_month(month, -1)).all():
+        exists = Budget.query.filter_by(category=old.category, month=month).first()
+        if not exists:
+            db.session.add(Budget(category=old.category, monthly_limit=old.monthly_limit, month=month))
+            copied += 1
+    db.session.commit()
+    if copied:
+        flash("Copied {} budget(s) from last month.".format(copied), "success")
+    else:
+        flash("Nothing to copy from last month.", "warning")
+    return redirect(url_for("budgets", month=month))
 
-        copied +=1
-        db.session.commit()
-      if copied:
-          flash("copied {} budget(s) from last month." .format(copied),"success")
-      else:
-          flash("Nothing to copy from last month.", "warning")
-      return redirect(url_for("budgets",month=month))   
 
 @app.route("/chatbot")
 def chatbot():
@@ -529,11 +533,11 @@ def api_chart_data():
     })    
 @app.route("/api/insights", methods = ["POST"])
 def api_insights():
-    summary = build_finanace_summary()
+    summary = build_finance_summary()
     if summary["transaction_count"] == 0:
         return jsonify({"ok": False, "error":"Add some transactions first, then try again."}), 400
     try:
-       return jsonify({"ok":True, insights:generate_insights(summary)})
+       return jsonify({"ok": True, "insights": generate_insights(summary)})
     except AIServiceError as error:
        return jsonify({"ok":False, "error" :str(error)}),502
 
@@ -561,8 +565,60 @@ def insights():
     return render_template("insights.html", summary=build_finance_summary())
 
 
+def seed_sample_data():
+    """Add sample data if the database is empty."""
+    if Transaction.query.count() or Budget.query.count():
+        return
+
+    rows = [
+        # (date, type, category, amount, description)
+        # Income
+        ("2026-12-01", "income", "Salary", 60000, "Monthly salary"),
+        ("2026-12-05", "income", "Allowance", 3000, "Family allowance"),
+        ("2026-12-10", "income", "Freelancing", 8000, "Freelance project payment"),
+        ("2026-11-01", "income", "Salary", 60000, "Monthly salary"),
+        ("2026-11-05", "income", "Allowance", 3000, "Family allowance"),
+        # December expenses
+        ("2026-12-03", "expense", "Bills", 12000, "House rent"),
+        ("2026-12-08", "expense", "Bills", 1450, "Electricity bill"),
+        ("2026-12-10", "expense", "Bills", 799, "Internet bill"),
+        ("2026-12-04", "expense", "Food", 1150, "Groceries"),
+        ("2026-12-07", "expense", "Food", 420, "Swiggy order"),
+        ("2026-12-12", "expense", "Food", 680, "Lunch with friends"),
+        ("2026-12-14", "expense", "Food", 350, "Vegetables & fruits"),
+        ("2026-12-05", "expense", "Travel", 300, "Uber ride"),
+        ("2026-12-11", "expense", "Travel", 1200, "Petrol"),
+        ("2026-12-09", "expense", "Shopping", 2800, "Clothes"),
+        ("2026-12-13", "expense", "Entertainment", 649, "Netflix"),
+        ("2026-12-15", "expense", "Entertainment", 900, "Movie tickets"),
+        ("2026-12-06", "expense", "Healthcare", 750, "Pharmacy"),
+        ("2026-12-16", "expense", "Education", 1999, "Online course"),
+        ("2026-12-17", "expense", "Other", 500, "Gift"),
+        # November expenses
+        ("2026-11-03", "expense", "Bills", 12000, "House rent"),
+        ("2026-11-08", "expense", "Bills", 1380, "Electricity bill"),
+        ("2026-11-06", "expense", "Food", 3200, "Groceries and eating out"),
+        ("2026-11-10", "expense", "Travel", 1500, "Petrol and rides"),
+        ("2026-11-18", "expense", "Shopping", 3500, "Amazon order"),
+        ("2026-11-22", "expense", "Entertainment", 1100, "Weekend outing"),
+        ("2026-11-25", "expense", "Healthcare", 1200, "Doctor consultation"),
+    ]
+    for d, t, c, a, desc in rows:
+        db.session.add(Transaction(
+            transaction_date=datetime.strptime(d, "%Y-%m-%d").date(),
+            transaction_type=t, category=c, amount=a, description=desc))
+
+    budgets = [
+        ("Bills", 15000), ("Food", 2000), ("Travel", 3000), ("Shopping", 4000),
+        ("Entertainment", 2000), ("Healthcare", 2000), ("Education", 2500),
+    ]
+    for c, limit in budgets:
+        db.session.add(Budget(category=c, monthly_limit=limit, month="2026-12"))
+
+    db.session.commit()
+
+
 if __name__ == "__main__":
-    app.run(debug=True)       
-
-
-
+    with app.app_context():
+        seed_sample_data()
+    app.run(debug=True)
