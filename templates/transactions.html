@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Transactions - SmartSpend{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="page-title">Transactions</h2>
+    <a href="{{ url_for('add_transaction') }}" class="btn btn-primary">
+        <i class="bi bi-plus-lg"></i> Add Transaction
+    </a>
+</div>
+
+<form method="get" class="card-box mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-2">
+            <label class="form-label small">Type</label>
+            <select name="type" class="form-select">
+                <option value="">All</option>
+                <option value="income" {% if filters.type == 'income' %}selected{% endif %}>Income</option>
+                <option value="expense" {% if filters.type == 'expense' %}selected{% endif %}>Expense</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small">Category</label>
+            <select name="category" class="form-select">
+                <option value="">All categories</option>
+                <optgroup label="Income">
+                    {% for c in income_categories %}
+                    <option value="{{ c }}" {% if filters.category == c %}selected{% endif %}>{{ c }}</option>
+                    {% endfor %}
+                </optgroup>
+                <optgroup label="Expense">
+                    {% for c in expense_categories %}
+                    <option value="{{ c }}" {% if filters.category == c %}selected{% endif %}>{{ c }}</option>
+                    {% endfor %}
+                </optgroup>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small">From</label>
+            <input type="date" name="date_from" class="form-control" value="{{ filters.date_from }}">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small">To</label>
+            <input type="date" name="date_to" class="form-control" value="{{ filters.date_to }}">
+        </div>
+        <div class="col-12 col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-fill">Filter</button>
+            <a href="{{ url_for('transactions') }}" class="btn btn-outline-secondary">Reset</a>
+            <a href="{{ url_for('export_csv', **request.args) }}" class="btn btn-outline-primary"
+               title="Download CSV"><i class="bi bi-download"></i></a>
+        </div>
+    </div>
+</form>
+
+
+<div class="card-box">
+    <div class="text-muted small mb-2">{{ items|length }} transaction(s)</div>
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Category</th>
+                    <th>Description</th>
+                    <th class="text-end">Amount</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for t in items %}
+                <tr>
+                    <td>{{ t.transaction_date.strftime('%d %b %Y') }}</td>
+                    <td><span class="badge badge-{{ t.transaction_type }}">{{ t.transaction_type|capitalize }}</span></td>
+                    <td>{{ t.category }}</td>
+                    <td>{{ t.description or '-' }}</td>
+                    <td class="text-end fw-semibold
+                        {{ 'text-success' if t.transaction_type == 'income' else 'text-danger' }}">
+                        {{ '+' if t.transaction_type == 'income' else '-' }}{{ t.amount|inr }}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{{ url_for('edit_transaction', tx_id=t.id) }}"
+                           class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+                        <form method="post" action="{{ url_for('delete_transaction', tx_id=t.id) }}"
+                              class="d-inline"
+                              onsubmit="return confirm('Delete this transaction?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            {% else %}
+                <tr><td colspan="6" class="text-center text-muted py-4">No transactions found.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

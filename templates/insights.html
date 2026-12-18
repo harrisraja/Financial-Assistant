@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}AI Insights - SmartSpend{% endblock %}
+
+{% block content %}
+<h2 class="page-title">AI Financial Insights</h2>
+<p class="text-muted">Powered by Groq. The numbers below are calculated by SmartSpend; the AI only explains them.</p>
+
+<!-- Facts calculated by Python -->
+<div class="row g-3 mb-3">
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card"><div>
+            <div class="stat-label">Income ({{ summary.current_month }})</div>
+            <div class="stat-value">{{ summary.this_month.income|inr }}</div>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card"><div>
+            <div class="stat-label">Expenses ({{ summary.current_month }})</div>
+            <div class="stat-value">{{ summary.this_month.expenses|inr }}</div>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card"><div>
+            <div class="stat-label">Available Balance</div>
+            <div class="stat-value">{{ summary.all_time.available_balance|inr }}</div>
+        </div></div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card"><div>
+            <div class="stat-label">Top Spending Category</div>
+            <div class="stat-value">
+                {% if summary.this_month.highest_spending_category %}
+                    {{ summary.this_month.highest_spending_category.category }}
+                {% else %}-{% endif %}
+            </div>
+        </div></div>
+    </div>
+</div>
+
+<button id="generate-btn" class="btn btn-primary">
+    <i class="bi bi-stars"></i> Generate AI Insights
+</button>
+<div id="insight-status" class="mt-3"></div>
+
+<div id="insight-results" class="row g-3 mt-1 d-none">
+    <div class="col-lg-6">
+        <div class="card-box insight-card h-100">
+            <h5><i class="bi bi-pie-chart"></i> Spending Analysis</h5>
+            <p id="spending-analysis" class="mb-0"></p>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-box insight-card h-100">
+            <h5><i class="bi bi-speedometer"></i> Budget Analysis</h5>
+            <p id="budget-analysis" class="mb-0"></p>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-box insight-card h-100">
+            <h5><i class="bi bi-lightbulb"></i> Saving Suggestions</h5>
+            <ol id="saving-suggestions" class="mb-0 ps-3"></ol>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-box insight-card h-100">
+            <h5><i class="bi bi-journal-text"></i> Monthly Summary</h5>
+            <p id="monthly-summary" class="mb-0"></p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const button = document.getElementById("generate-btn");
+    const statusBox = document.getElementById("insight-status");
+    const results = document.getElementById("insight-results");
+
+    button.addEventListener("click", async function () {
+        button.disabled = true;
+        results.classList.add("d-none");
+        statusBox.className = "mt-3 text-muted";
+        statusBox.textContent = "Asking Groq to analyse your finances...";
+
+        try {
+            const response = await fetch("/api/insights", { method: "POST" });
+            const data = await response.json();
+
+            if (!data.ok) {
+                statusBox.className = "mt-3 alert alert-danger";
+                statusBox.textContent = data.error;
+                return;
+            }
+
+            // textContent keeps AI text from being treated as HTML
+            const info = data.insights;
+            document.getElementById("spending-analysis").textContent = info.spending_analysis;
+            document.getElementById("budget-analysis").textContent = info.budget_analysis;
+            document.getElementById("monthly-summary").textContent = info.monthly_summary;
+
+            const list = document.getElementById("saving-suggestions");
+            list.innerHTML = "";
+            info.saving_suggestions.forEach(function (tip) {
+                const item = document.createElement("li");
+                item.textContent = tip;
+                list.appendChild(item);
+            });
+
+            statusBox.textContent = "";
+            statusBox.className = "";
+            results.classList.remove("d-none");
+        } catch (error) {
+            statusBox.className = "mt-3 alert alert-danger";
+            statusBox.textContent = "Could not reach the server. Please try again.";
+        } finally {
+            button.disabled = false;
+        }
+    });
+</script>
+{% endblock %}

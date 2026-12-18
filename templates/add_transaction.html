@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if is_edit else 'Add' }} Transaction - SmartSpend{% endblock %}
+
+{% block content %}
+<h2 class="page-title mb-3">{{ 'Edit' if is_edit else 'Add' }} Transaction</h2>
+
+<div class="card-box form-card">
+    <form method="post" action="{{ action_url }}">
+
+        <label class="form-label">Type</label>
+        <div class="btn-group w-100 mb-3" role="group">
+            <input type="radio" class="btn-check" name="transaction_type" id="type-expense"
+                   value="expense" {% if form.get('transaction_type', 'expense') == 'expense' %}checked{% endif %}>
+            <label class="btn btn-outline-danger" for="type-expense">Expense</label>
+
+            <input type="radio" class="btn-check" name="transaction_type" id="type-income"
+                   value="income" {% if form.get('transaction_type') == 'income' %}checked{% endif %}>
+            <label class="btn btn-outline-success" for="type-income">Income</label>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="amount">Amount (₹)</label>
+            <input type="number" step="0.01" min="0.01" class="form-control" id="amount"
+                   name="amount" value="{{ form.get('amount', '') }}" required>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="category">Category</label>
+            <select class="form-select" id="category" name="category"
+                    data-selected="{{ form.get('category', '') }}"></select>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="transaction_date">Date</label>
+            <input type="date" class="form-control" id="transaction_date" name="transaction_date"
+                   value="{{ form.get('transaction_date', '') }}" required>
+        </div>
+
+        <div class="mb-4">
+            <label class="form-label" for="description">Description (optional)</label>
+            <input type="text" class="form-control" id="description" name="description"
+                   maxlength="200" value="{{ form.get('description', '') }}">
+        </div>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">
+                {{ 'Save Changes' if is_edit else 'Add Transaction' }}
+            </button>
+            <a href="{{ url_for('transactions') }}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // The category list changes depending on Income / Expense
+    const categories = {{ {'income': income_categories, 'expense': expense_categories}  | tojson }};
+    const select = document.getElementById("category");
+    const preselected = select.dataset.selected;
+
+    function fillCategories() {
+        const selectedRadio = document.querySelector('input[name="transaction_type"]:checked');
+        if (!selectedRadio) { return; }
+
+        const type = selectedRadio.value;
+        const current = select.value || preselected;
+        select.innerHTML = "";
+
+        categories[type].forEach(function (name) {
+            const option = document.createElement("option");
+            option.value = name;
+            option.textContent = name;
+            if (name === current) { option.selected = true; }
+            select.appendChild(option);
+        });
+    }
+
+    document.querySelectorAll('input[name="transaction_type"]').forEach(function (radio) {
+        radio.addEventListener("change", fillCategories);
+    });
+    fillCategories();
+</script>
+{% endblock %}
