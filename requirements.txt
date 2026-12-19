@@ -1,4 +1,6 @@
-groq
+Flask
+Flask-SQLAlchemy
+SQLAlchemy
 python-dotenv
-flask
-
+gunicorn
+groq
