@@ -1,4 +1,4 @@
 groq
 python-dotenv
 flask
-gunicorn
+
