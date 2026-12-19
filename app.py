@@ -6,7 +6,7 @@ import re
 from datetime import date, datetime
 
 from dotenv import load_dotenv
-from flask import(Flask, Response, flash, jsonify, redirect, render_template, request, url_for)
+from flask import Flask, Response, flash, jsonify, redirect, render_template, request, url_for
 
 from sqlalchemy import func
 
@@ -19,15 +19,18 @@ BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 load_dotenv(os.path.join(BASE_DIR,".env"))
 
 app = Flask(__name__)
-os.makedirs(os.path.join(BASE_DIR, "instance"), exist_ok = True)
-DB_PATH = os.path.join(BASE_DIR, "instance", "smartspend.db")
+
+# --- RAILWAY VOLUME FIX ---
+# Use Railway Volume if available, otherwise fallback to local 'instance' folder
+DATA_DIR = os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or os.path.join(BASE_DIR, "instance")
+os.makedirs(DATA_DIR, exist_ok=True)
+DB_PATH = os.path.join(DATA_DIR, "smartspend.db")
+
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key")
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + DB_PATH
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db.init_app(app)
-with app.app_context():
-    db.create_all()
 
 INCOME_CATEGORIES = ["Salary", "Allowance", "Freelancing", "Other Income"]
 EXPENSE_CATEGORIES = [
@@ -617,8 +620,11 @@ def seed_sample_data():
 
     db.session.commit()
 
+# --- STARTUP FIX ---
+# This block runs when Gunicorn imports the app, ensuring tables exist and sample data is loaded
+with app.app_context():
+    db.create_all()
+    seed_sample_data()
 
 if __name__ == "__main__":
-    with app.app_context():
-        seed_sample_data()
     app.run(debug=True)
